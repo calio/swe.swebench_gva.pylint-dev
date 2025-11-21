@@ -111,10 +111,76 @@ def _regex_transformer(value: str) -> Pattern[str]:
         raise argparse.ArgumentTypeError(msg) from e
 
 
+def _split_regex_patterns(value: str) -> list[str]:
+    """Split a string on commas, but respect regex syntax.
+    
+    This function splits on commas that are outside of regex constructs like
+    character classes [...], quantifiers {...}, and groups (...).
+    
+    Args:
+        value: A comma-separated string of regex patterns
+        
+    Returns:
+        A list of regex patterns
+    """
+    patterns: list[str] = []
+    current_pattern = ""
+    depth = 0  # Track nesting depth of brackets, braces, and parentheses
+    i = 0
+    
+    while i < len(value):
+        char = value[i]
+        
+        # Handle escape sequences - skip the next character
+        if char == "\\" and i + 1 < len(value):
+            current_pattern += char + value[i + 1]
+            i += 2
+            continue
+        
+        # Track depth for character classes
+        if char == "[":
+            # Check if this is a negated character class
+            depth += 1
+            current_pattern += char
+        elif char == "]" and depth > 0:
+            depth -= 1
+            current_pattern += char
+        # Track depth for quantifiers and groups
+        elif char == "{":
+            depth += 1
+            current_pattern += char
+        elif char == "}" and depth > 0:
+            depth -= 1
+            current_pattern += char
+        elif char == "(":
+            depth += 1
+            current_pattern += char
+        elif char == ")" and depth > 0:
+            depth -= 1
+            current_pattern += char
+        # Split on comma only if we're not inside any construct
+        elif char == "," and depth == 0:
+            stripped = current_pattern.strip()
+            if stripped:
+                patterns.append(stripped)
+            current_pattern = ""
+        else:
+            current_pattern += char
+        
+        i += 1
+    
+    # Don't forget the last pattern
+    stripped = current_pattern.strip()
+    if stripped:
+        patterns.append(stripped)
+    
+    return patterns
+
+
 def _regexp_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
     """Transforms a comma separated list of regular expressions."""
     patterns: list[Pattern[str]] = []
-    for pattern in _csv_transformer(value):
+    for pattern in _split_regex_patterns(value):
         patterns.append(_regex_transformer(pattern))
     return patterns
 
@@ -122,7 +188,7 @@ def _regexp_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
 def _regexp_paths_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
     """Transforms a comma separated list of regular expressions paths."""
     patterns: list[Pattern[str]] = []
-    for pattern in _csv_transformer(value):
+    for pattern in _split_regex_patterns(value):
         patterns.append(
             re.compile(
                 str(pathlib.PureWindowsPath(pattern)).replace("\\", "\\\\")

@@ -137,14 +137,56 @@ def test_csv_regex_error(capsys: CaptureFixture) -> None:
     """
     with pytest.raises(SystemExit):
         Run(
-            [str(EMPTY_MODULE), r"--bad-names-rgx=(foo{1,3})"],
+            [str(EMPTY_MODULE), r"--bad-names-rgx=(?P<invalid)"],
             exit=False,
         )
     output = capsys.readouterr()
-    assert (
-        r"Error in provided regular expression: (foo{1 beginning at index 0: missing ), unterminated subpattern"
-        in output.err
+    assert "Error in provided regular expression:" in output.err
+
+
+def test_csv_regex_with_comma(capsys: CaptureFixture) -> None:
+    """Check that we can use regex patterns with commas in quantifiers.
+    
+    Regression test for https://github.com/pylint-dev/pylint/issues/8898
+    """
+    # This should not raise an error - the regex with comma in quantifier should be valid
+    runner = Run(
+        [str(EMPTY_MODULE), r"--bad-names-rgx=(foo{1,3})"],
+        exit=False,
     )
+    output = capsys.readouterr()
+    # Should not have any error about the regex
+    assert "Error in provided regular expression:" not in output.err
+
+
+def test_csv_regex_multiple_patterns_with_commas(capsys: CaptureFixture) -> None:
+    """Check that we can use multiple regex patterns with commas in quantifiers.
+    
+    Regression test for https://github.com/pylint-dev/pylint/issues/8898
+    """
+    # Multiple patterns separated by commas, each with commas in quantifiers
+    runner = Run(
+        [str(EMPTY_MODULE), r"--bad-names-rgx=(foo{1,3}),(bar{2,5})"],
+        exit=False,
+    )
+    output = capsys.readouterr()
+    # Should not have any error about the regex
+    assert "Error in provided regular expression:" not in output.err
+
+
+def test_csv_regex_with_character_class_comma(capsys: CaptureFixture) -> None:
+    """Check that we can use regex patterns with commas in character classes.
+    
+    Regression test for https://github.com/pylint-dev/pylint/issues/8898
+    """
+    # Character class containing a comma
+    runner = Run(
+        [str(EMPTY_MODULE), r"--bad-names-rgx=[a-z,0-9]"],
+        exit=False,
+    )
+    output = capsys.readouterr()
+    # Should not have any error about the regex
+    assert "Error in provided regular expression:" not in output.err
 
 
 def test_short_verbose(capsys: CaptureFixture) -> None:
