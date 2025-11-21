@@ -631,7 +631,9 @@ def test_pylint_home():
     if uhome == "~":
         expected = ".pylint.d"
     else:
-        expected = os.path.join(uhome, ".pylint.d")
+        # XDG Base Directory Specification compliant path
+        xdg_cache_home = os.environ.get("XDG_CACHE_HOME") or os.path.join(uhome, ".cache")
+        expected = os.path.join(xdg_cache_home, "pylint")
     assert config.PYLINT_HOME == expected
 
     try:
