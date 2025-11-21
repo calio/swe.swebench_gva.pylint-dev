@@ -1,0 +1,113 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+index 53345a6b1..d466b691f 100644
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -564,30 +564,68 @@ class PyLinter(
+             if not msg.may_be_emitted():
+                 self._msgs_state[msg.msgid] = False
+ 
+-    @staticmethod
+-    def _discover_files(files_or_modules: Sequence[str]) -> Iterator[str]:
++    def _discover_files(
++        self, files_or_modules: Sequence[str]
++    ) -> Iterator[str]:
+         """Discover python modules and packages in sub-directory.
+ 
+         Returns iterator of paths to discovered modules and packages.
+         """
++        from pylint.lint.expand_modules import _is_in_ignore_list_re
++
+         for something in files_or_modules:
++            # Check if the root directory itself should be ignored
++            # but skip the check for "." (current directory)
++            if something != ".":
++                basename = os.path.basename(something)
++                if (
++                    basename in self.config.ignore
++                    or _is_in_ignore_list_re(basename, self.config.ignore_patterns)
++                    or _is_in_ignore_list_re(something, self._ignore_paths)
++                ):
++                    # Skip this directory entirely
++                    continue
++            
+             if os.path.isdir(something) and not os.path.isfile(
+                 os.path.join(something, "__init__.py")
+             ):
+                 skip_subtrees: list[str] = []
+-                for root, _, files in os.walk(something):
++                for root, dirs, files in os.walk(something):
+                     if any(root.startswith(s) for s in skip_subtrees):
+                         # Skip subtree of already discovered package.
+                         continue
++                    
++                    # Filter out ignored directories before os.walk descends into them
++                    # We need to modify dirs in-place to prevent os.walk from descending
++                    dirs_to_remove = []
++                    for directory in dirs:
++                        dirpath = os.path.join(root, directory)
++                        basename = directory
++                        if (
++                            basename in self.config.ignore
++                            or _is_in_ignore_list_re(basename, self.config.ignore_patterns)
++                            or _is_in_ignore_list_re(dirpath, self._ignore_paths)
++                        ):
++                            dirs_to_remove.append(directory)
++                    
++                    for directory in dirs_to_remove:
++                        dirs.remove(directory)
++                    
+                     if "__init__.py" in files:
+                         skip_subtrees.append(root)
+                         yield root
+                     else:
+-                        yield from (
+-                            os.path.join(root, file)
+-                            for file in files
+-                            if file.endswith(".py")
+-                        )
++                        for file in files:
++                            if file.endswith(".py"):
++                                filepath = os.path.join(root, file)
++                                # Check if the file should be ignored
++                                if (
++                                    file in self.config.ignore
++                                    or _is_in_ignore_list_re(file, self.config.ignore_patterns)
++                                    or _is_in_ignore_list_re(filepath, self._ignore_paths)
++                                ):
++                                    continue
++                                yield filepath
+             else:
+                 yield something
+ 
+@@ -605,6 +643,8 @@ class PyLinter(
+             )
+             files_or_modules = (files_or_modules,)  # type: ignore[assignment]
+         if self.config.recursive:
++            # Initialize _ignore_paths before discovering files
++            self._ignore_paths = self.config.ignore_paths
+             files_or_modules = tuple(self._discover_files(files_or_modules))
+         if self.config.from_stdin:
+             if len(files_or_modules) != 1:
+diff --git a/tests/test_self.py b/tests/test_self.py
+index a186174f1..3bd4b0da3 100644
+--- a/tests/test_self.py
++++ b/tests/test_self.py
+@@ -1271,6 +1271,18 @@ class TestRunTC:
+                     expected_output="No such file or directory",
+                 )
+ 
++    def test_recursive_ignore_patterns(self):
++        """Test that --ignore-patterns works with --recursive=y."""
++        # Test that files matching ignore-patterns are not linted in recursive mode
++        self._runtest(
++            [
++                join(HERE, "regrtest_data", "recursive_ignore_test"),
++                "--recursive=y",
++                "--ignore-patterns=^\\.ignored",
++            ],
++            code=0,
++        )
++
+ 
+ class TestCallbackOptions:
+     """Test for all callback options we support."""

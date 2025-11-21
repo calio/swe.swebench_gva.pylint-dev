@@ -1271,6 +1271,18 @@ class TestRunTC:
                     expected_output="No such file or directory",
                 )
 
+    def test_recursive_ignore_patterns(self):
+        """Test that --ignore-patterns works with --recursive=y."""
+        # Test that files matching ignore-patterns are not linted in recursive mode
+        self._runtest(
+            [
+                join(HERE, "regrtest_data", "recursive_ignore_test"),
+                "--recursive=y",
+                "--ignore-patterns=^\\.ignored",
+            ],
+            code=0,
+        )
+
 
 class TestCallbackOptions:
     """Test for all callback options we support."""
