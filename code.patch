@@ -1,0 +1,78 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+index e2bbf061e..704784102 100644
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -610,11 +610,33 @@ class PyLinter(
+                         skip_subtrees.append(root)
+                         yield root
+                     else:
+-                        yield from (
+-                            os.path.join(root, file)
+-                            for file in files
+-                            if file.endswith(".py")
+-                        )
++                        for file in files:
++                            if file.endswith(".py"):
++                                filepath = os.path.join(root, file)
++                                # Check both the absolute path and the relative path from the starting directory
++                                # This allows patterns like "^src/gen/.*$" to work correctly
++                                is_ignored = _is_ignored_file(
++                                    filepath,
++                                    self.config.ignore,
++                                    self.config.ignore_patterns,
++                                    self.config.ignore_paths,
++                                )
++                                if not is_ignored:
++                                    # Also check the relative path from the starting directory
++                                    try:
++                                        rel_filepath = os.path.relpath(filepath, something)
++                                        is_ignored = _is_ignored_file(
++                                            rel_filepath,
++                                            self.config.ignore,
++                                            self.config.ignore_patterns,
++                                            self.config.ignore_paths,
++                                        )
++                                    except ValueError:
++                                        # relpath can raise ValueError on Windows when paths are on different drives
++                                        pass
++                                
++                                if not is_ignored:
++                                    yield filepath
+             else:
+                 yield something
+ 
+diff --git a/tests/lint/unittest_lint.py b/tests/lint/unittest_lint.py
+index 3dbde39ce..6ef29ea9f 100644
+--- a/tests/lint/unittest_lint.py
++++ b/tests/lint/unittest_lint.py
+@@ -912,6 +912,30 @@ def test_recursive_ignore(ignore_parameter, ignore_parameter_value) -> None:
+     assert module in linted_file_paths
+ 
+ 
++def test_recursive_ignore_with_relative_path_pattern() -> None:
++    """Test that ignore-paths works with relative path patterns like ^src/gen/.*$"""
++    run = Run(
++        [
++            "--recursive",
++            "y",
++            "--ignore-paths",
++            ".*src/gen/.*",
++            join(REGRTEST_DATA_DIR, "directory_with_gen", "src"),
++        ],
++        exit=False,
++    )
++
++    discovered_files = list(run.linter._discover_files([join(REGRTEST_DATA_DIR, "directory_with_gen", "src")]))
++
++    # The generated.py file should be ignored
++    generated_file = join(REGRTEST_DATA_DIR, "directory_with_gen", "src", "gen", "generated.py")
++    assert generated_file not in discovered_files
++
++    # The main.py file should be included
++    main_file = join(REGRTEST_DATA_DIR, "directory_with_gen", "src", "main.py")
++    assert main_file in discovered_files
++
++
+ def test_import_sibling_module_from_namespace(initialized_linter: PyLinter) -> None:
+     """If the parent directory above `namespace` is on sys.path, ensure that
+     modules under `namespace` can import each other without raising `import-error`."""

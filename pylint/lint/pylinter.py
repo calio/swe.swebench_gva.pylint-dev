@@ -610,11 +610,33 @@ class PyLinter(
                         skip_subtrees.append(root)
                         yield root
                     else:
-                        yield from (
-                            os.path.join(root, file)
-                            for file in files
-                            if file.endswith(".py")
-                        )
+                        for file in files:
+                            if file.endswith(".py"):
+                                filepath = os.path.join(root, file)
+                                # Check both the absolute path and the relative path from the starting directory
+                                # This allows patterns like "^src/gen/.*$" to work correctly
+                                is_ignored = _is_ignored_file(
+                                    filepath,
+                                    self.config.ignore,
+                                    self.config.ignore_patterns,
+                                    self.config.ignore_paths,
+                                )
+                                if not is_ignored:
+                                    # Also check the relative path from the starting directory
+                                    try:
+                                        rel_filepath = os.path.relpath(filepath, something)
+                                        is_ignored = _is_ignored_file(
+                                            rel_filepath,
+                                            self.config.ignore,
+                                            self.config.ignore_patterns,
+                                            self.config.ignore_paths,
+                                        )
+                                    except ValueError:
+                                        # relpath can raise ValueError on Windows when paths are on different drives
+                                        pass
+                                
+                                if not is_ignored:
+                                    yield filepath
             else:
                 yield something
 

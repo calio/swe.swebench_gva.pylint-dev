@@ -912,6 +912,30 @@ def test_recursive_ignore(ignore_parameter, ignore_parameter_value) -> None:
     assert module in linted_file_paths
 
 
+def test_recursive_ignore_with_relative_path_pattern() -> None:
+    """Test that ignore-paths works with relative path patterns like ^src/gen/.*$"""
+    run = Run(
+        [
+            "--recursive",
+            "y",
+            "--ignore-paths",
+            ".*src/gen/.*",
+            join(REGRTEST_DATA_DIR, "directory_with_gen", "src"),
+        ],
+        exit=False,
+    )
+
+    discovered_files = list(run.linter._discover_files([join(REGRTEST_DATA_DIR, "directory_with_gen", "src")]))
+
+    # The generated.py file should be ignored
+    generated_file = join(REGRTEST_DATA_DIR, "directory_with_gen", "src", "gen", "generated.py")
+    assert generated_file not in discovered_files
+
+    # The main.py file should be included
+    main_file = join(REGRTEST_DATA_DIR, "directory_with_gen", "src", "main.py")
+    assert main_file in discovered_files
+
+
 def test_import_sibling_module_from_namespace(initialized_linter: PyLinter) -> None:
     """If the parent directory above `namespace` is on sys.path, ensure that
     modules under `namespace` can import each other without raising `import-error`."""
