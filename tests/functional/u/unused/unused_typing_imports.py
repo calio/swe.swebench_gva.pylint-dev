@@ -5,6 +5,7 @@ The problem was that we weren't handling keyword-only arguments annotations,
 which means we were never processing them.
 """
 
+import abc
 import re
 import typing
 from collections import Counter as CollectionCounter
@@ -22,6 +23,7 @@ from typing import (
     Set,
     Tuple,
 )
+from abc import ABC
 
 
 def func1(arg: Optional[Callable]=None):
@@ -83,3 +85,10 @@ def unused_reassigned_import(counter):
     # type: (CollectionCounter) -> int
     print(counter)
     return 42
+
+
+def module_qualified_type_comment():
+    # Test for issue: unused-import false positive for a module used in a type comment
+    abc_instance = ...  # type: abc.ABC
+    abc_from_import = ...  # type: ABC
+    return abc_instance, abc_from_import
